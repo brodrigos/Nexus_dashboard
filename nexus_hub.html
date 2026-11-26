@@ -1,0 +1,2405 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nexus Hub — Dashboard de Projetos e Servidores</title>
+
+  <!-- Fonte Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+          },
+          boxShadow: {
+            glow: '0 0 32px -6px rgba(56, 189, 248, 0.28)',
+            card: '0 10px 30px -12px rgba(2, 6, 23, 0.75)'
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #060913;
+      color: #f8fafc;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Grade sutil de fundo com iluminação radial */
+    .hub-bg-grid {
+      background-image:
+        radial-gradient(circle at 15% 10%, rgba(56, 189, 248, 0.11), transparent 42%),
+        radial-gradient(circle at 85% 15%, rgba(129, 140, 248, 0.11), transparent 45%),
+        radial-gradient(circle at 50% 85%, rgba(16, 185, 129, 0.06), transparent 48%),
+        linear-gradient(to right, rgba(148, 163, 184, 0.045) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+    }
+
+    /* Superfície glassmorphism */
+    .glass-panel {
+      background: rgba(13, 19, 36, 0.82);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(148, 163, 184, 0.15);
+    }
+
+    /* Animação do menu dropdown superior */
+    @keyframes hubDropdownSlideDown {
+      0% {
+        opacity: 0;
+        transform: translateY(-10px) scale(0.985);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    .hub-dropdown-panel.is-open {
+      display: block;
+      animation: hubDropdownSlideDown 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .hub-chevron {
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .hub-chevron.is-open {
+      transform: rotate(180deg);
+    }
+
+    /* Card minimalista com brilho reativo ao ponteiro */
+    .shortcut-card {
+      position: relative;
+      background: linear-gradient(165deg, rgba(17, 24, 46, 0.88) 0%, rgba(10, 15, 30, 0.94) 100%);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+                  border-color 0.22s ease,
+                  box-shadow 0.25s ease,
+                  background-color 0.22s ease;
+      will-change: transform;
+    }
+
+    .shortcut-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: radial-gradient(
+        340px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+        var(--card-glow, rgba(56, 189, 248, 0.16)),
+        transparent 65%
+      );
+      opacity: 0;
+      transition: opacity 0.25s ease;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .shortcut-card:hover,
+    .shortcut-card:focus-within {
+      transform: translateY(-4px);
+      border-color: var(--card-border, rgba(56, 189, 248, 0.45));
+      box-shadow: 0 18px 34px -14px rgba(2, 6, 23, 0.88), 0 0 24px -8px var(--card-glow, rgba(56, 189, 248, 0.25));
+    }
+
+    .shortcut-card:hover::before,
+    .shortcut-card:focus-within::before {
+      opacity: 1;
+    }
+
+    /* Botões de editar e deletar visíveis apenas no hover ou foco do card */
+    .card-actions {
+      opacity: 0;
+      transform: translateY(-3px) scale(0.95);
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      pointer-events: none;
+    }
+
+    .shortcut-card:hover .card-actions,
+    .shortcut-card:focus-within .card-actions,
+    .card-actions:focus-within {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+    }
+
+    /* Em dispositivos touch sem hover refinado, mantém um leve realce ao focar */
+    @media (hover: none) {
+      .shortcut-card:active .card-actions {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+        pointer-events: auto;
+      }
+    }
+
+    /* Entrada suave de cards e modais */
+    @keyframes cardPopIn {
+      from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.97);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    .animate-card-in {
+      animation: cardPopIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    @keyframes modalFadeIn {
+      from {
+        opacity: 0;
+        transform: scale(0.96) translateY(8px);
+      }
+      to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+      }
+    }
+
+    .animate-modal-in {
+      animation: modalFadeIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Scrollbar customizada */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.5);
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.4);
+      border-radius: 9999px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.6);
+    }
+  </style>
+</head>
+<body class="hub-bg-grid antialiased selection:bg-sky-500/30 selection:text-sky-200">
+
+  <!-- Container Principal -->
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+
+    <!-- Cabeçalho com Menu Dropdown Recolhível no Canto Superior Esquerdo -->
+    <div id="topHubWrapper" class="relative z-30 mb-8 flex flex-col items-start">
+      <!-- Botão Inicial Recolhido: exibe apenas Ícone + Nexus Hub + Chevron -->
+      <button
+        id="btnToggleHubMenu"
+        type="button"
+        aria-expanded="false"
+        aria-controls="hubDropdownPanel"
+        class="glass-panel inline-flex items-center gap-3 px-3.5 py-2.5 rounded-2xl shadow-xl hover:border-sky-400/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 transition cursor-pointer select-none"
+      >
+        <span class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400/20 via-indigo-500/20 to-emerald-400/20 border border-sky-400/30 flex items-center justify-center shadow-glow shrink-0">
+          <svg class="w-5 h-5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="12 2 20 7 20 17 12 22 4 17 4 7 12 2"></polygon>
+            <circle cx="12" cy="12" r="3"></circle>
+          </svg>
+        </span>
+
+        <span class="text-lg sm:text-xl font-bold tracking-tight bg-gradient-to-r from-white via-sky-100 to-indigo-200 bg-clip-text text-transparent">
+          Nexus Hub
+        </span>
+
+        <svg
+          id="hubChevronIcon"
+          class="hub-chevron w-4 h-4 text-slate-400 ml-0.5 shrink-0"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <polyline points="6 9 12 15 18 9"></polyline>
+        </svg>
+      </button>
+
+      <!-- Painel Dropdown (inicia oculto com display: none) -->
+      <div
+        id="hubDropdownPanel"
+        style="display: none;"
+        class="hub-dropdown-panel glass-panel w-full mt-2.5 rounded-2xl p-4 sm:p-6 shadow-2xl"
+      >
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-sky-500/10 text-sky-300 border border-sky-400/20">
+              <span class="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse"></span>
+              Local &amp; Servidores
+            </span>
+            <p class="text-xs sm:text-sm text-slate-400">
+              Centralize projetos locais, endpoints de servidor, editores e comandos de inicialização com acesso rápido.
+            </p>
+          </div>
+
+          <!-- Ações Principais -->
+          <div class="flex flex-wrap items-center gap-2 sm:gap-2.5">
+            <button
+              id="btnOpenCreate"
+              type="button"
+              class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-950 bg-gradient-to-r from-sky-400 to-indigo-400 hover:from-sky-300 hover:to-indigo-300 shadow-lg shadow-sky-500/20 active:scale-[0.98] transition cursor-pointer"
+            >
+              <svg class="w-4 h-4 stroke-[2.5]" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+              <span>Novo Atalho</span>
+              <kbd class="hidden sm:inline-block text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-950/20 text-slate-950/80">/</kbd>
+            </button>
+
+            <button
+              id="btnExportJson"
+              type="button"
+              title="Exportar configuração em JSON"
+              class="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-medium text-slate-200 bg-slate-800/70 hover:bg-slate-800 border border-slate-700/70 hover:border-slate-600 transition cursor-pointer"
+            >
+              <svg class="w-4 h-4 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span>Exportar</span>
+            </button>
+
+            <label
+              for="inputImportJson"
+              title="Importar backup JSON"
+              class="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-medium text-slate-200 bg-slate-800/70 hover:bg-slate-800 border border-slate-700/70 hover:border-slate-600 transition cursor-pointer"
+            >
+              <svg class="w-4 h-4 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
+              </svg>
+              <span>Importar</span>
+            </label>
+            <input id="inputImportJson" type="file" accept="application/json,.json" class="hidden" />
+
+            <button
+              id="btnResetDefaults"
+              type="button"
+              title="Restaurar atalhos iniciais de exemplo"
+              class="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-medium text-amber-300/90 hover:text-amber-200 bg-amber-500/10 hover:bg-amber-500/15 border border-amber-400/20 transition cursor-pointer"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                <path d="M3 3v5h5"></path>
+              </svg>
+              <span class="hidden md:inline">Restaurar Exemplos</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Status de Sincronização (/api/storage + localStorage) -->
+        <div class="mt-4 pt-3.5 border-t border-slate-800/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+          <div id="storageSyncIndicator" class="inline-flex items-center gap-2 text-slate-300">
+            <span id="storageSyncDot" class="w-2 h-2 rounded-full bg-slate-500 shrink-0"></span>
+            <span id="storageSyncText">Verificando armazenamento local...</span>
+          </div>
+          <div class="flex items-center gap-2 self-start sm:self-auto">
+            <button
+              id="btnSyncNow"
+              type="button"
+              class="px-2.5 py-1 rounded-lg text-[11px] font-medium text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-400/25 transition cursor-pointer"
+            >
+              Sincronizar agora
+            </button>
+          </div>
+        </div>
+
+        <!-- Barra de Busca, Filtros e Métricas Rápidas -->
+        <div class="mt-5 pt-5 border-t border-slate-800/80 flex flex-col gap-4">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <!-- Campo de Busca -->
+            <div class="relative flex-1 max-w-xl">
+              <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input
+                id="searchInput"
+                type="search"
+                placeholder="Buscar por nome, descrição, URL, porta, comando ou categoria..."
+                class="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-900/85 border border-slate-700/80 focus:border-sky-400/70 focus:ring-2 focus:ring-sky-400/20 text-sm text-slate-100 placeholder-slate-500 outline-none transition"
+              />
+              <button
+                id="btnClearSearch"
+                type="button"
+                title="Limpar busca"
+                class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition cursor-pointer"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18"></line>
+                  <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+              </button>
+            </div>
+
+            <!-- Resumo de Itens -->
+            <div id="statsBar" class="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+              <!-- Preenchido via JS -->
+            </div>
+          </div>
+
+          <!-- Filtros de Categoria / Ambiente -->
+          <div id="categoryFilters" class="flex items-center gap-2 overflow-x-auto pb-1">
+            <!-- Preenchido via JS -->
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Banner de Feedback / Aviso Transparente de Execução -->
+    <div id="feedbackBanner" class="hidden mb-6 rounded-2xl border px-4 py-3 text-xs sm:text-sm flex items-start sm:items-center justify-between gap-3 transition-all">
+      <div class="flex items-start sm:items-center gap-2.5 min-w-0">
+        <span id="feedbackIcon" class="mt-0.5 sm:mt-0 shrink-0"></span>
+        <p id="feedbackText" class="text-slate-200 leading-relaxed break-words"></p>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button
+          id="btnCopyFeedbackUrl"
+          type="button"
+          class="hidden px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-900/70 hover:bg-slate-900 text-amber-200 border border-amber-400/30 transition cursor-pointer"
+        >
+          Copiar URL
+        </button>
+        <button
+          id="btnDismissFeedback"
+          type="button"
+          aria-label="Fechar aviso"
+          class="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/70 transition cursor-pointer"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Grade Principal de Atalhos Minimalistas -->
+    <main>
+      <div id="shortcutsGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-5">
+        <!-- Cards renderizados via JavaScript -->
+      </div>
+
+      <!-- Estado Vazio -->
+      <div id="emptyState" class="hidden glass-panel rounded-2xl p-10 sm:p-14 text-center max-w-lg mx-auto my-8">
+        <div class="w-14 h-14 rounded-2xl bg-slate-800/90 border border-slate-700/70 flex items-center justify-center mx-auto mb-4 text-sky-400">
+          <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+            <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+            <path d="M3 17.5h7M6.5 14v7"></path>
+          </svg>
+        </div>
+        <h2 id="emptyTitle" class="text-lg font-semibold text-white mb-1.5">Nenhum atalho encontrado</h2>
+        <p id="emptyDescription" class="text-sm text-slate-400 mb-6">
+          Adicione um novo projeto, servidor ou aplicação local para centralizar seu acesso.
+        </p>
+        <div class="flex flex-wrap items-center justify-center gap-3">
+          <button
+            id="btnEmptyCreate"
+            type="button"
+            class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-950 bg-gradient-to-r from-sky-400 to-indigo-400 hover:from-sky-300 hover:to-indigo-300 transition cursor-pointer"
+          >
+            <svg class="w-4 h-4 stroke-[2.5]" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+            <span>Criar Primeiro Atalho</span>
+          </button>
+          <button
+            id="btnEmptyResetFilters"
+            type="button"
+            class="hidden px-4 py-2.5 rounded-xl text-sm font-medium text-slate-300 bg-slate-800 hover:bg-slate-700 border border-slate-700 transition cursor-pointer"
+          >
+            Limpar Filtros
+          </button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL DE CRIAÇÃO / EDIÇÃO DE ATALHO                                   -->
+  <!-- ===================================================================== -->
+  <div
+    id="shortcutModal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="modalTitle"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-6 bg-slate-950/80 backdrop-blur-md overflow-y-auto"
+  >
+    <div class="animate-modal-in glass-panel w-full max-w-2xl rounded-2xl shadow-2xl border border-slate-700/70 my-auto overflow-hidden">
+      <!-- Cabeçalho do Modal -->
+      <div class="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-slate-800/90 bg-slate-900/50">
+        <div>
+          <h2 id="modalTitle" class="text-lg sm:text-xl font-bold text-white">Novo Atalho</h2>
+          <p id="modalSubtitle" class="text-xs text-slate-400 mt-0.5">
+            Configure nome, ícone visual e forma de inicialização do projeto ou servidor.
+          </p>
+        </div>
+        <button
+          id="btnCloseModal"
+          type="button"
+          aria-label="Fechar janela"
+          class="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+        >
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Formulário -->
+      <form id="shortcutForm" class="p-5 sm:p-6 space-y-5 max-h-[82vh] overflow-y-auto">
+        <input type="hidden" id="shortcutId" />
+
+        <!-- Nome e Categoria -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="inputName" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+              Nome do Atalho <span class="text-rose-400">*</span>
+            </label>
+            <input
+              id="inputName"
+              type="text"
+              required
+              maxlength="48"
+              placeholder="Ex.: API Node Local, Grafana, VS Code"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700/80 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/20 text-sm text-white placeholder-slate-500 outline-none transition"
+            />
+          </div>
+
+          <div>
+            <label for="inputCategory" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+              Categoria / Ambiente
+            </label>
+            <input
+              id="inputCategory"
+              type="text"
+              list="categorySuggestions"
+              maxlength="32"
+              placeholder="Ex.: Localhost, Servidor, Editor, Ferramentas"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700/80 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/20 text-sm text-white placeholder-slate-500 outline-none transition"
+            />
+            <datalist id="categorySuggestions">
+              <option value="Localhost"></option>
+              <option value="Servidor"></option>
+              <option value="Editor"></option>
+              <option value="Ferramentas"></option>
+              <option value="Banco de Dados"></option>
+            </datalist>
+          </div>
+        </div>
+
+        <!-- Descrição curta -->
+        <div>
+          <label for="inputDescription" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+            Descrição / Nota rápida
+          </label>
+          <input
+            id="inputDescription"
+            type="text"
+            maxlength="120"
+            placeholder="Opcional: ex. Microserviço de pagamentos na porta 3333"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700/80 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/20 text-sm text-white placeholder-slate-500 outline-none transition"
+          />
+        </div>
+
+        <!-- Seletor de Ícone e Cor de Destaque -->
+        <div class="rounded-2xl bg-slate-900/65 border border-slate-800 p-4 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <span class="block text-xs font-semibold uppercase tracking-wider text-slate-300">
+                Ícone &amp; Aparência
+              </span>
+              <span class="text-xs text-slate-400">Escolha um ícone SVG, emoji/sigla ou imagem por URL.</span>
+            </div>
+
+            <!-- Prévia ao vivo do card -->
+            <div class="flex items-center gap-3 self-start sm:self-auto bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2">
+              <div id="iconPreviewBox" class="w-10 h-10 rounded-xl flex items-center justify-center text-lg font-bold shrink-0 transition-all"></div>
+              <div class="min-w-0">
+                <div id="iconPreviewLabel" class="text-xs font-semibold text-white truncate max-w-[140px]">Novo Atalho</div>
+                <div class="text-[11px] text-slate-400">Prévia do ícone</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Abas de Tipo de Ícone -->
+          <div class="grid grid-cols-3 gap-2 bg-slate-950/70 p-1 rounded-xl border border-slate-800/80">
+            <button
+              type="button"
+              data-icon-tab="svg"
+              class="icon-tab-btn py-2 px-3 rounded-lg text-xs font-semibold transition cursor-pointer"
+            >
+              Ícones SVG
+            </button>
+            <button
+              type="button"
+              data-icon-tab="emoji"
+              class="icon-tab-btn py-2 px-3 rounded-lg text-xs font-semibold transition cursor-pointer"
+            >
+              Emoji / Sigla
+            </button>
+            <button
+              type="button"
+              data-icon-tab="image"
+              class="icon-tab-btn py-2 px-3 rounded-lg text-xs font-semibold transition cursor-pointer"
+            >
+              URL de Imagem
+            </button>
+          </div>
+
+          <!-- Painel: Ícones SVG -->
+          <div id="iconPanelSvg" class="space-y-2">
+            <div id="svgPresetGrid" class="grid grid-cols-6 sm:grid-cols-8 gap-2">
+              <!-- Preenchido via JS -->
+            </div>
+          </div>
+
+          <!-- Painel: Emoji / Sigla -->
+          <div id="iconPanelEmoji" class="hidden space-y-3">
+            <div class="flex items-center gap-3">
+              <input
+                id="inputEmojiCustom"
+                type="text"
+                maxlength="4"
+                placeholder="🚀 ou DB"
+                class="w-28 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 focus:border-sky-400 text-center text-base font-bold text-white outline-none"
+              />
+              <span class="text-xs text-slate-400">Digite até 4 caracteres (emoji ou sigla) ou escolha abaixo:</span>
+            </div>
+            <div id="emojiPresetGrid" class="flex flex-wrap gap-1.5">
+              <!-- Preenchido via JS -->
+            </div>
+          </div>
+
+          <!-- Painel: URL de Imagem -->
+          <div id="iconPanelImage" class="hidden space-y-2">
+            <input
+              id="inputIconUrl"
+              type="url"
+              placeholder="https://exemplo.com/icone.png"
+              class="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 focus:border-sky-400 text-xs sm:text-sm text-white placeholder-slate-500 outline-none"
+            />
+            <p class="text-[11px] text-slate-400">
+              Se a imagem falhar ao carregar, o Nexus Hub exibirá automaticamente um ícone de fallback sem quebrar o layout.
+            </p>
+          </div>
+
+          <!-- Cor de Destaque -->
+          <div class="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-3">
+            <span class="text-xs font-medium text-slate-300">Cor de destaque</span>
+            <div id="accentColorPicker" class="flex items-center gap-2">
+              <!-- Preenchido via JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Modo de Inicialização e Parâmetros -->
+        <div class="rounded-2xl bg-slate-900/65 border border-slate-800 p-4 space-y-4">
+          <div>
+            <label for="selectLaunchMode" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+              Como Iniciar / Parâmetros de Abertura
+            </label>
+            <select
+              id="selectLaunchMode"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700/80 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/20 text-sm text-white outline-none transition cursor-pointer"
+            >
+              <option value="new_tab">Abrir URL / Servidor / Arquivo Local em Nova Aba</option>
+              <option value="embedded_modal">Abrir em Janela Embutida (iFrame)</option>
+              <option value="custom_protocol">Protocolo Personalizado / App Local (ex.: vscode://, ssh://, myapp://)</option>
+              <option value="launch_command">Comando de Inicialização (copiar comando + URI/Webhook opcional)</option>
+            </select>
+          </div>
+
+          <!-- Campos dinâmicos conforme o modo escolhido -->
+          <div id="launchFieldsContainer" class="space-y-3.5">
+            <!-- URL / Host / Porta / Caminho Local -->
+            <div id="fieldUrlGroup">
+              <label for="inputTargetUrl" class="block text-xs font-medium text-slate-300 mb-1">
+                URL, Endereço do Servidor ou Caminho Local (file:/// ou C:\...)
+              </label>
+              <input
+                id="inputTargetUrl"
+                type="text"
+                placeholder="http://localhost:3000 ou file:///C:/Users/rodsi/turboquant/llama-swap-tester/index.html"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700/80 focus:border-sky-400 text-sm text-white placeholder-slate-500 outline-none"
+              />
+            </div>
+
+            <!-- URI de Protocolo (visível para custom_protocol) -->
+            <div id="fieldProtocolGroup" class="hidden">
+              <label for="inputProtocolUri" class="block text-xs font-medium text-slate-300 mb-1">
+                URI de Protocolo Personalizado
+              </label>
+              <input
+                id="inputProtocolUri"
+                type="text"
+                placeholder="vscode://file/C:/projetos/meu-app ou rdp://full%20address=s:192.168.1.10"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700/80 focus:border-sky-400 text-sm font-mono text-sky-200 placeholder-slate-500 outline-none"
+              />
+            </div>
+
+            <!-- Comando de Inicialização + Diretório + URI/Webhook opcional (visível para launch_command) -->
+            <div id="fieldCommandGroup" class="hidden space-y-3">
+              <div>
+                <label for="inputLaunchCommand" class="block text-xs font-medium text-slate-300 mb-1">
+                  Comando de Inicialização
+                </label>
+                <input
+                  id="inputLaunchCommand"
+                  type="text"
+                  placeholder="npm run dev -- --port 5173 ou docker compose up -d"
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700/80 focus:border-sky-400 text-sm font-mono text-emerald-200 placeholder-slate-500 outline-none"
+                />
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="inputWorkingDir" class="block text-xs font-medium text-slate-300 mb-1">
+                    Diretório / Caminho (referência)
+                  </label>
+                  <input
+                    id="inputWorkingDir"
+                    type="text"
+                    placeholder="~/projetos/api-core"
+                    class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700/80 focus:border-sky-400 text-xs sm:text-sm font-mono text-slate-200 placeholder-slate-500 outline-none"
+                  />
+                </div>
+                <div>
+                  <label for="inputHelperEndpoint" class="block text-xs font-medium text-slate-300 mb-1">
+                    URL do App / Servidor para abrir no iFrame (opcional)
+                  </label>
+                  <input
+                    id="inputHelperEndpoint"
+                    type="text"
+                    placeholder="http://localhost:3000"
+                    class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700/80 focus:border-sky-400 text-xs sm:text-sm font-mono text-slate-200 placeholder-slate-500 outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <!-- Argumentos / Flags adicionais -->
+            <div>
+              <label for="inputLaunchArgs" class="block text-xs font-medium text-slate-300 mb-1">
+                Argumentos / Parâmetros Extras (opcional)
+              </label>
+              <input
+                id="inputLaunchArgs"
+                type="text"
+                placeholder="Ex.: --profile dev --open ou ?ambiente=staging"
+                class="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700/80 focus:border-sky-400 text-xs sm:text-sm font-mono text-slate-200 placeholder-slate-500 outline-none"
+              />
+            </div>
+          </div>
+
+          <!-- Nota clara sobre segurança e limitações do navegador -->
+          <div class="rounded-xl bg-sky-500/10 border border-sky-400/25 p-3 text-xs text-sky-100/90 leading-relaxed">
+            <strong class="font-semibold text-sky-200">Arquivos locais:</strong> Quando o hub roda via HTTP (<code class="font-mono">/local-file?path=...</code>), caminhos locais e <code class="font-mono">file:///</code> são roteados pela rota local do servidor para abrir em nova aba ou janela embutida sem bloqueio do navegador.
+          </div>
+        </div>
+
+        <!-- Rodapé do Formulário -->
+        <div class="flex items-center justify-end gap-3 pt-2 border-t border-slate-800/80">
+          <button
+            id="btnCancelModal"
+            type="button"
+            class="px-4 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:text-white bg-slate-800/80 hover:bg-slate-800 border border-slate-700 transition cursor-pointer"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            class="px-5 py-2.5 rounded-xl text-sm font-semibold text-slate-950 bg-gradient-to-r from-sky-400 to-indigo-400 hover:from-sky-300 hover:to-indigo-300 shadow-lg shadow-sky-500/20 transition cursor-pointer"
+          >
+            Salvar Atalho
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL DE VISUALIZAÇÃO EMBUTIDA (iFRAME)                                -->
+  <!-- ===================================================================== -->
+  <div
+    id="embedModal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="embedModalTitle"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-6 bg-slate-950/85 backdrop-blur-md"
+  >
+    <div class="animate-modal-in glass-panel w-full max-w-6xl h-[85vh] rounded-2xl shadow-2xl border border-slate-700/70 flex flex-col overflow-hidden">
+      <div class="flex items-center justify-between gap-3 px-4 sm:px-5 py-3 border-b border-slate-800 bg-slate-900/70">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0"></span>
+          <h3 id="embedModalTitle" class="text-sm sm:text-base font-semibold text-white truncate">Visualização Embutida</h3>
+          <span id="embedModalUrl" class="hidden md:inline-block text-xs font-mono text-slate-400 truncate max-w-md"></span>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <a
+            id="embedOpenExternalLink"
+            href="#"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-400/25 transition"
+          >
+            <span>Abrir em Nova Aba</span>
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <line x1="10" y1="14" x2="21" y2="3"></line>
+            </svg>
+          </a>
+          <button
+            id="btnCloseEmbedModal"
+            type="button"
+            aria-label="Fechar janela embutida"
+            class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+          >
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="relative flex-1 bg-slate-950">
+        <iframe
+          id="embedIframe"
+          src="about:blank"
+          title="Conteúdo embutido do atalho"
+          class="w-full h-full border-0"
+          referrerpolicy="no-referrer-when-downgrade"
+        ></iframe>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL DE CONFIRMAÇÃO (DELETAR / RESTAURAR)                            -->
+  <!-- ===================================================================== -->
+  <div
+    id="confirmModal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="confirmTitle"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
+  >
+    <div class="animate-modal-in glass-panel w-full max-w-md rounded-2xl p-6 shadow-2xl border border-slate-700/70">
+      <h3 id="confirmTitle" class="text-lg font-bold text-white mb-2">Confirmar ação</h3>
+      <p id="confirmMessage" class="text-sm text-slate-300 leading-relaxed mb-6"></p>
+      <div class="flex items-center justify-end gap-3">
+        <button
+          id="btnCancelConfirm"
+          type="button"
+          class="px-4 py-2 rounded-xl text-sm font-medium text-slate-300 bg-slate-800 hover:bg-slate-700 border border-slate-700 transition cursor-pointer"
+        >
+          Cancelar
+        </button>
+        <button
+          id="btnAcceptConfirm"
+          type="button"
+          class="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-rose-600 hover:bg-rose-500 shadow-lg shadow-rose-600/25 transition cursor-pointer"
+        >
+          Confirmar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =====================================================================
+      // 1. CONSTANTES E DADOS INICIAIS
+      // =====================================================================
+      const STORAGE_KEY = 'nexus_hub_shortcuts_v1';
+      const API_STORAGE_ENDPOINT = '/api/storage';
+      const LOCAL_FILE_ROUTE = '/local-file';
+      const API_SAVE_DEBOUNCE_MS = 180;
+
+      const ACCENT_PALETTE = {
+        sky: {
+          label: 'Azul Céu',
+          swatch: '#38bdf8',
+          badgeBg: 'rgba(56, 189, 248, 0.14)',
+          badgeBorder: 'rgba(56, 189, 248, 0.34)',
+          textClass: 'text-sky-400',
+          glow: 'rgba(56, 189, 248, 0.20)',
+          border: 'rgba(56, 189, 248, 0.48)'
+        },
+        indigo: {
+          label: 'Índigo',
+          swatch: '#818cf8',
+          badgeBg: 'rgba(129, 140, 248, 0.14)',
+          badgeBorder: 'rgba(129, 140, 248, 0.34)',
+          textClass: 'text-indigo-400',
+          glow: 'rgba(129, 140, 248, 0.22)',
+          border: 'rgba(129, 140, 248, 0.50)'
+        },
+        emerald: {
+          label: 'Esmeralda',
+          swatch: '#34d399',
+          badgeBg: 'rgba(52, 211, 153, 0.14)',
+          badgeBorder: 'rgba(52, 211, 153, 0.34)',
+          textClass: 'text-emerald-400',
+          glow: 'rgba(52, 211, 153, 0.20)',
+          border: 'rgba(52, 211, 153, 0.48)'
+        },
+        amber: {
+          label: 'Âmbar',
+          swatch: '#fbbf24',
+          badgeBg: 'rgba(251, 191, 36, 0.14)',
+          badgeBorder: 'rgba(251, 191, 36, 0.34)',
+          textClass: 'text-amber-400',
+          glow: 'rgba(251, 191, 36, 0.20)',
+          border: 'rgba(251, 191, 36, 0.48)'
+        },
+        rose: {
+          label: 'Rosa',
+          swatch: '#fb7185',
+          badgeBg: 'rgba(251, 113, 133, 0.14)',
+          badgeBorder: 'rgba(251, 113, 133, 0.34)',
+          textClass: 'text-rose-400',
+          glow: 'rgba(251, 113, 133, 0.20)',
+          border: 'rgba(251, 113, 133, 0.48)'
+        },
+        violet: {
+          label: 'Violeta',
+          swatch: '#a78bfa',
+          badgeBg: 'rgba(167, 139, 250, 0.14)',
+          badgeBorder: 'rgba(167, 139, 250, 0.34)',
+          textClass: 'text-violet-400',
+          glow: 'rgba(167, 139, 250, 0.20)',
+          border: 'rgba(167, 139, 250, 0.48)'
+        }
+      };
+
+      const SVG_ICONS = {
+        layers: '<path d="M12 2L2 7l10 5 10-5-10-5z"></path><path d="M2 17l10 5 10-5"></path><path d="M2 12l10 5 10-5"></path>',
+        server: '<rect x="2" y="2" width="20" height="8" rx="2"></rect><rect x="2" y="14" width="20" height="8" rx="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"></line><line x1="6" y1="18" x2="6.01" y2="18"></line>',
+        terminal: '<polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line>',
+        code: '<polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline>',
+        database: '<ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>',
+        cpu: '<rect x="4" y="4" width="16" height="16" rx="2"></rect><rect x="9" y="9" width="6" height="6"></rect><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"></path>',
+        globe: '<circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>',
+        rocket: '<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"></path><path d="M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"></path><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"></path><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"></path>',
+        box: '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line>',
+        shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>',
+        activity: '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>',
+        folder: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>',
+        cloud: '<path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path>',
+        key: '<path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"></path>',
+        zap: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>',
+        git: '<circle cx="18" cy="18" r="3"></circle><circle cx="6" cy="6" r="3"></circle><path d="M6 21V9a9 9 0 0 0 9 9"></path>'
+      };
+
+      const EMOJI_PRESETS = ['🚀', '⚡', '🖥️', '🛠️', '📦', '🗄️', '🌐', '🐳', '🤖', '🔥', 'API', 'DEV'];
+
+      function createDefaultShortcuts() {
+        const now = Date.now();
+        return [
+          {
+            id: 'demo-frontend-local',
+            name: 'App Web Local',
+            description: 'Servidor de desenvolvimento frontend em localhost:5173',
+            category: 'Localhost',
+            iconType: 'svg',
+            iconValue: 'rocket',
+            accent: 'sky',
+            launchMode: 'new_tab',
+            targetUrl: 'http://localhost:5173',
+            protocolUri: '',
+            launchCommand: 'npm run dev',
+            workingDir: '~/projetos/web-app',
+            helperEndpoint: '',
+            launchArgs: '',
+            createdAt: now - 4000
+          },
+          {
+            id: 'demo-api-server',
+            name: 'API Servidor',
+            description: 'Endpoint principal de API e status do servidor',
+            category: 'Servidor',
+            iconType: 'svg',
+            iconValue: 'server',
+            accent: 'emerald',
+            launchMode: 'new_tab',
+            targetUrl: 'http://localhost:8080',
+            protocolUri: '',
+            launchCommand: '',
+            workingDir: '',
+            helperEndpoint: '',
+            launchArgs: '',
+            createdAt: now - 3000
+          },
+          {
+            id: 'demo-vscode',
+            name: 'VS Code',
+            description: 'Abre workspace diretamente via protocolo vscode://',
+            category: 'Editor',
+            iconType: 'svg',
+            iconValue: 'code',
+            accent: 'indigo',
+            launchMode: 'custom_protocol',
+            targetUrl: '',
+            protocolUri: 'vscode://',
+            launchCommand: 'code .',
+            workingDir: '~/projetos',
+            helperEndpoint: '',
+            launchArgs: '',
+            createdAt: now - 2000
+          },
+          {
+            id: 'demo-docker-stack',
+            name: 'Subir Containers',
+            description: 'Comando para iniciar serviços locais com Docker Compose',
+            category: 'Ferramentas',
+            iconType: 'svg',
+            iconValue: 'terminal',
+            accent: 'amber',
+            launchMode: 'launch_command',
+            targetUrl: '',
+            protocolUri: '',
+            launchCommand: 'docker compose up -d',
+            workingDir: '~/infra/local-stack',
+            helperEndpoint: '',
+            launchArgs: '',
+            createdAt: now - 1000
+          }
+        ];
+      }
+
+      // =====================================================================
+      // 2. ESTADO DA APLICAÇÃO
+      // =====================================================================
+      const state = {
+        shortcuts: [],
+        searchQuery: '',
+        selectedCategory: 'Todas',
+        hubMenuOpen: false,
+        editingId: null,
+        formIconType: 'svg',
+        formIconValue: 'layers',
+        formAccent: 'sky',
+        confirmCallback: null,
+        apiAvailable: false,
+        syncStatus: 'checking', // 'checking' | 'synced' | 'saving' | 'local_only' | 'error'
+        syncDetail: 'Verificando /api/storage...',
+        saveTimer: null
+      };
+
+      // =====================================================================
+      // 3. REFERÊNCIAS DO DOM
+      // =====================================================================
+      const els = {
+        topHubWrapper: document.getElementById('topHubWrapper'),
+        btnToggleHubMenu: document.getElementById('btnToggleHubMenu'),
+        hubDropdownPanel: document.getElementById('hubDropdownPanel'),
+        hubChevronIcon: document.getElementById('hubChevronIcon'),
+
+        storageSyncDot: document.getElementById('storageSyncDot'),
+        storageSyncText: document.getElementById('storageSyncText'),
+        btnSyncNow: document.getElementById('btnSyncNow'),
+
+        grid: document.getElementById('shortcutsGrid'),
+        emptyState: document.getElementById('emptyState'),
+        emptyTitle: document.getElementById('emptyTitle'),
+        emptyDescription: document.getElementById('emptyDescription'),
+        btnEmptyCreate: document.getElementById('btnEmptyCreate'),
+        btnEmptyResetFilters: document.getElementById('btnEmptyResetFilters'),
+
+        searchInput: document.getElementById('searchInput'),
+        btnClearSearch: document.getElementById('btnClearSearch'),
+        categoryFilters: document.getElementById('categoryFilters'),
+        statsBar: document.getElementById('statsBar'),
+
+        feedbackBanner: document.getElementById('feedbackBanner'),
+        feedbackIcon: document.getElementById('feedbackIcon'),
+        feedbackText: document.getElementById('feedbackText'),
+        btnCopyFeedbackUrl: document.getElementById('btnCopyFeedbackUrl'),
+        btnDismissFeedback: document.getElementById('btnDismissFeedback'),
+
+        btnOpenCreate: document.getElementById('btnOpenCreate'),
+        btnExportJson: document.getElementById('btnExportJson'),
+        inputImportJson: document.getElementById('inputImportJson'),
+        btnResetDefaults: document.getElementById('btnResetDefaults'),
+
+        shortcutModal: document.getElementById('shortcutModal'),
+        modalTitle: document.getElementById('modalTitle'),
+        modalSubtitle: document.getElementById('modalSubtitle'),
+        btnCloseModal: document.getElementById('btnCloseModal'),
+        btnCancelModal: document.getElementById('btnCancelModal'),
+        shortcutForm: document.getElementById('shortcutForm'),
+        shortcutId: document.getElementById('shortcutId'),
+        inputName: document.getElementById('inputName'),
+        inputCategory: document.getElementById('inputCategory'),
+        inputDescription: document.getElementById('inputDescription'),
+        iconPreviewBox: document.getElementById('iconPreviewBox'),
+        iconPreviewLabel: document.getElementById('iconPreviewLabel'),
+        iconPanelSvg: document.getElementById('iconPanelSvg'),
+        iconPanelEmoji: document.getElementById('iconPanelEmoji'),
+        iconPanelImage: document.getElementById('iconPanelImage'),
+        svgPresetGrid: document.getElementById('svgPresetGrid'),
+        inputEmojiCustom: document.getElementById('inputEmojiCustom'),
+        emojiPresetGrid: document.getElementById('emojiPresetGrid'),
+        inputIconUrl: document.getElementById('inputIconUrl'),
+        accentColorPicker: document.getElementById('accentColorPicker'),
+        selectLaunchMode: document.getElementById('selectLaunchMode'),
+        fieldUrlGroup: document.getElementById('fieldUrlGroup'),
+        inputTargetUrl: document.getElementById('inputTargetUrl'),
+        fieldProtocolGroup: document.getElementById('fieldProtocolGroup'),
+        inputProtocolUri: document.getElementById('inputProtocolUri'),
+        fieldCommandGroup: document.getElementById('fieldCommandGroup'),
+        inputLaunchCommand: document.getElementById('inputLaunchCommand'),
+        inputWorkingDir: document.getElementById('inputWorkingDir'),
+        inputHelperEndpoint: document.getElementById('inputHelperEndpoint'),
+        inputLaunchArgs: document.getElementById('inputLaunchArgs'),
+
+        embedModal: document.getElementById('embedModal'),
+        embedModalTitle: document.getElementById('embedModalTitle'),
+        embedModalUrl: document.getElementById('embedModalUrl'),
+        embedOpenExternalLink: document.getElementById('embedOpenExternalLink'),
+        btnCloseEmbedModal: document.getElementById('btnCloseEmbedModal'),
+        embedIframe: document.getElementById('embedIframe'),
+
+        confirmModal: document.getElementById('confirmModal'),
+        confirmTitle: document.getElementById('confirmTitle'),
+        confirmMessage: document.getElementById('confirmMessage'),
+        btnCancelConfirm: document.getElementById('btnCancelConfirm'),
+        btnAcceptConfirm: document.getElementById('btnAcceptConfirm')
+      };
+
+      // =====================================================================
+      // 4. UTILITÁRIOS E PERSISTÊNCIA (LOCALSTORAGE + /API/STORAGE)
+      // =====================================================================
+      function generateId() {
+        if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+          return 'sc-' + crypto.randomUUID().slice(0, 8);
+        }
+        return 'sc-' + Math.random().toString(36).slice(2, 10) + '-' + Date.now().toString(36);
+      }
+
+      function getAccentConfig(accentKey) {
+        return ACCENT_PALETTE[accentKey] || ACCENT_PALETTE.sky;
+      }
+
+      function isHttpContext() {
+        return typeof window !== 'undefined' &&
+          window.location &&
+          /^https?:$/i.test(window.location.protocol);
+      }
+
+      function isWindowsLocalPath(value) {
+        return typeof value === 'string' && /^[a-zA-Z]:[\\/]/.test(value.trim());
+      }
+
+      function isFileProtocolUrl(value) {
+        return typeof value === 'string' && /^file:\/\//i.test(value.trim());
+      }
+
+      function extractLocalFilePath(rawValue) {
+        if (!rawValue || typeof rawValue !== 'string') return '';
+        const trimmed = rawValue.trim();
+
+        if (isWindowsLocalPath(trimmed)) {
+          return trimmed.replace(/\//g, '\\');
+        }
+
+        if (isFileProtocolUrl(trimmed)) {
+          try {
+            const parsed = new URL(trimmed);
+            let pathname = decodeURIComponent(parsed.pathname || '');
+            // Em URLs file:///C:/pasta/arquivo.html, pathname vem como /C:/pasta/arquivo.html
+            if (/^\/[a-zA-Z]:/.test(pathname)) {
+              pathname = pathname.slice(1);
+            }
+            return pathname.replace(/\//g, '\\');
+          } catch (err) {
+            let stripped = trimmed.replace(/^file:\/+/i, '');
+            stripped = decodeURIComponent(stripped);
+            if (/^[a-zA-Z]:/.test(stripped)) {
+              return stripped.replace(/\//g, '\\');
+            }
+            return ('/' + stripped).replace(/\//g, '\\');
+          }
+        }
+
+        return '';
+      }
+
+      function buildLocalFileBridgeUrl(localPath, extraArgs) {
+        const params = new URLSearchParams();
+        params.set('path', localPath);
+        const args = (extraArgs || '').trim();
+        if (args) {
+          params.set('args', args);
+        }
+        return `${LOCAL_FILE_ROUTE}?${params.toString()}`;
+      }
+
+      function normalizeUrl(rawUrl, extraArgs) {
+        if (!rawUrl || typeof rawUrl !== 'string') return '';
+        let url = rawUrl.trim();
+        if (!url) return '';
+
+        const localPath = extractLocalFilePath(url);
+        if (localPath) {
+          if (isHttpContext()) {
+            return buildLocalFileBridgeUrl(localPath, extraArgs);
+          }
+          url = 'file:///' + localPath.replace(/\\/g, '/').replace(/^\/+/, '');
+        } else if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(url)) {
+          url = 'http://' + url;
+        }
+
+        const args = (extraArgs || '').trim();
+        if (args) {
+          if (args.startsWith('?') || args.startsWith('#') || args.startsWith('&')) {
+            url += args;
+          } else {
+            url += (url.includes('?') ? '&' : '?') + encodeURIComponent(args);
+          }
+        }
+        return url;
+      }
+
+      function normalizeShortcutItem(item) {
+        return {
+          id: typeof item.id === 'string' && item.id ? item.id : generateId(),
+          name: typeof item.name === 'string' && item.name.trim() ? item.name.trim() : 'Atalho sem nome',
+          description: typeof item.description === 'string' ? item.description : '',
+          category: typeof item.category === 'string' && item.category.trim() ? item.category.trim() : 'Geral',
+          iconType: ['svg', 'emoji', 'image'].includes(item.iconType) ? item.iconType : 'svg',
+          iconValue: typeof item.iconValue === 'string' ? item.iconValue : 'layers',
+          accent: ACCENT_PALETTE[item.accent] ? item.accent : 'sky',
+          launchMode: ['new_tab', 'embedded_modal', 'custom_protocol', 'launch_command'].includes(item.launchMode)
+            ? item.launchMode
+            : 'new_tab',
+          targetUrl: typeof item.targetUrl === 'string' ? item.targetUrl : '',
+          protocolUri: typeof item.protocolUri === 'string' ? item.protocolUri : '',
+          launchCommand: typeof item.launchCommand === 'string' ? item.launchCommand : '',
+          workingDir: typeof item.workingDir === 'string' ? item.workingDir : '',
+          helperEndpoint: typeof item.helperEndpoint === 'string' ? item.helperEndpoint : '',
+          launchArgs: typeof item.launchArgs === 'string' ? item.launchArgs : '',
+          createdAt: typeof item.createdAt === 'number' ? item.createdAt : Date.now()
+        };
+      }
+
+      function normalizeShortcutList(rawList) {
+        if (!Array.isArray(rawList)) return null;
+        return rawList.map(normalizeShortcutItem);
+      }
+
+      function hasSavedLocalStorage() {
+        try {
+          return localStorage.getItem(STORAGE_KEY) !== null;
+        } catch (err) {
+          return false;
+        }
+      }
+
+      function loadShortcuts() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) {
+            return createDefaultShortcuts();
+          }
+          const parsed = JSON.parse(raw);
+          const normalized = normalizeShortcutList(parsed);
+          return normalized || createDefaultShortcuts();
+        } catch (err) {
+          showFeedback('Não foi possível ler os dados salvos anteriormente. Carregando exemplos.', 'warning');
+          return createDefaultShortcuts();
+        }
+      }
+
+      function saveShortcutsToLocal(list) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+        } catch (err) {
+          showFeedback('Aviso: não foi possível salvar no armazenamento local do navegador.', 'warning');
+        }
+      }
+
+      function updateStorageSyncUI() {
+        if (!els.storageSyncDot || !els.storageSyncText) return;
+
+        const map = {
+          checking: {
+            dot: 'bg-sky-400 animate-pulse',
+            text: state.syncDetail || 'Verificando /api/storage...'
+          },
+          synced: {
+            dot: 'bg-emerald-400',
+            text: state.syncDetail || 'Sincronizado com /api/storage (nexus-hub-data.json)'
+          },
+          saving: {
+            dot: 'bg-amber-400 animate-pulse',
+            text: state.syncDetail || 'Salvando em /api/storage...'
+          },
+          local_only: {
+            dot: 'bg-slate-400',
+            text: state.syncDetail || 'Modo localStorage (sem server.py em /api/storage)'
+          },
+          error: {
+            dot: 'bg-rose-400',
+            text: state.syncDetail || 'Erro ao sincronizar com /api/storage (salvo no localStorage)'
+          }
+        };
+
+        const cfg = map[state.syncStatus] || map.local_only;
+        els.storageSyncDot.className = `w-2 h-2 rounded-full shrink-0 ${cfg.dot}`;
+        els.storageSyncText.textContent = cfg.text;
+      }
+
+      async function fetchShortcutsFromApi() {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timeoutId = controller ? setTimeout(() => controller.abort(), 2500) : null;
+
+        try {
+          const resp = await fetch(API_STORAGE_ENDPOINT, {
+            method: 'GET',
+            headers: { Accept: 'application/json' },
+            cache: 'no-store',
+            signal: controller ? controller.signal : undefined
+          });
+          if (!resp.ok) {
+            return { ok: false, error: `HTTP ${resp.status}` };
+          }
+          const data = await resp.json();
+          const rawList = Array.isArray(data)
+            ? data
+            : (data && Array.isArray(data.shortcuts) ? data.shortcuts : null);
+
+          if (!rawList) {
+            return { ok: false, error: 'Resposta JSON inválida em /api/storage' };
+          }
+
+          return {
+            ok: true,
+            shortcuts: normalizeShortcutList(rawList)
+          };
+        } catch (err) {
+          return { ok: false, error: err && err.message ? err.message : 'Falha de rede' };
+        } finally {
+          if (timeoutId) clearTimeout(timeoutId);
+        }
+      }
+
+      async function pushShortcutsToApi(list) {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timeoutId = controller ? setTimeout(() => controller.abort(), 3500) : null;
+
+        try {
+          const resp = await fetch(API_STORAGE_ENDPOINT, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ shortcuts: list }),
+            signal: controller ? controller.signal : undefined
+          });
+          if (!resp.ok) {
+            return { ok: false, error: `HTTP ${resp.status}` };
+          }
+          const data = await resp.json().catch(() => ({ ok: true }));
+          return { ok: data && data.ok !== false };
+        } catch (err) {
+          return { ok: false, error: err && err.message ? err.message : 'Falha de rede' };
+        } finally {
+          if (timeoutId) clearTimeout(timeoutId);
+        }
+      }
+
+      async function persistShortcuts(list, options = {}) {
+        const immediate = Boolean(options.immediate);
+        const notifyError = options.notifyError !== false;
+
+        saveShortcutsToLocal(list);
+
+        if (!state.apiAvailable && !options.forceApiCheck) {
+          state.syncStatus = 'local_only';
+          state.syncDetail = 'Salvo no localStorage (/api/storage não detectado nesta origem)';
+          updateStorageSyncUI();
+          return;
+        }
+
+        if (state.saveTimer) {
+          clearTimeout(state.saveTimer);
+          state.saveTimer = null;
+        }
+
+        const executePost = async () => {
+          state.syncStatus = 'saving';
+          state.syncDetail = 'Salvando em /api/storage (nexus-hub-data.json)...';
+          updateStorageSyncUI();
+
+          const res = await pushShortcutsToApi(list);
+          if (res.ok) {
+            state.apiAvailable = true;
+            state.syncStatus = 'synced';
+            state.syncDetail = 'Sincronizado com /api/storage (nexus-hub-data.json)';
+            updateStorageSyncUI();
+          } else {
+            state.syncStatus = 'error';
+            state.syncDetail = 'Falha ao gravar em /api/storage — mantido no localStorage';
+            updateStorageSyncUI();
+            if (notifyError) {
+              showFeedback('Não foi possível gravar em /api/storage. Os dados permanecem salvos no localStorage.', 'warning');
+            }
+          }
+        };
+
+        if (immediate) {
+          await executePost();
+        } else {
+          state.saveTimer = setTimeout(executePost, API_SAVE_DEBOUNCE_MS);
+        }
+      }
+
+      async function initializeStorageSync(manual = false) {
+        const hadLocalBefore = hasSavedLocalStorage();
+        const localInitial = loadShortcuts();
+
+        state.syncStatus = 'checking';
+        state.syncDetail = 'Verificando conexão com /api/storage...';
+        updateStorageSyncUI();
+
+        const apiResult = await fetchShortcutsFromApi();
+
+        if (apiResult.ok) {
+          state.apiAvailable = true;
+
+          if (apiResult.shortcuts.length > 0) {
+            state.shortcuts = apiResult.shortcuts;
+            saveShortcutsToLocal(state.shortcuts);
+            const loadedAt = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            state.syncStatus = 'synced';
+            state.syncDetail = `Carregado de nexus-hub-data.json (${state.shortcuts.length} atalhos • ${loadedAt})`;
+            updateStorageSyncUI();
+            renderAll();
+            showFeedback(
+              `Atalhos carregados com sucesso de nexus-hub-data.json (${state.shortcuts.length} ${state.shortcuts.length === 1 ? 'atalho' : 'atalhos'}).`,
+              'success'
+            );
+            return;
+          }
+
+          const seedList = hadLocalBefore ? localInitial : createDefaultShortcuts();
+          state.shortcuts = seedList;
+          saveShortcutsToLocal(seedList);
+          await persistShortcuts(seedList, { immediate: true, notifyError: manual });
+          const loadedAt = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+          state.syncDetail = `Carregado e salvo em nexus-hub-data.json (${state.shortcuts.length} atalhos • ${loadedAt})`;
+          updateStorageSyncUI();
+          renderAll();
+          showFeedback(
+            `Nexus Hub carregado (${state.shortcuts.length} atalhos) e sincronizado com nexus-hub-data.json.`,
+            'success'
+          );
+          return;
+        }
+
+        state.apiAvailable = false;
+        state.shortcuts = localInitial;
+        if (!hadLocalBefore) {
+          saveShortcutsToLocal(localInitial);
+        }
+        const loadedAt = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        state.syncStatus = 'local_only';
+        state.syncDetail = `Carregado do localStorage (${state.shortcuts.length} atalhos • ${loadedAt})`;
+        updateStorageSyncUI();
+        renderAll();
+
+        showFeedback(
+          `Nexus Hub carregado do localStorage (${state.shortcuts.length} ${state.shortcuts.length === 1 ? 'atalho' : 'atalhos'}). Para salvar em arquivo na pasta, abra via server.py.`,
+          manual ? 'info' : 'success'
+        );
+      }
+
+      // =====================================================================
+      // 5. FEEDBACK VISUAL E CONTROLE DO DROPDOWN SUPERIOR
+      // =====================================================================
+      function hideFeedback() {
+        if (!els.feedbackBanner) return;
+        els.feedbackBanner.classList.add('hidden');
+        if (els.btnCopyFeedbackUrl) {
+          els.btnCopyFeedbackUrl.classList.add('hidden');
+          els.btnCopyFeedbackUrl.dataset.copyUrl = '';
+        }
+      }
+
+      function showFeedback(message, type = 'info', copyableUrl = '') {
+        if (!els.feedbackBanner || !els.feedbackText || !els.feedbackIcon) return;
+
+        const styles = {
+          success: {
+            banner: 'bg-emerald-500/10 border-emerald-400/30 text-emerald-100',
+            icon: '<svg class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"></polyline></svg>'
+          },
+          warning: {
+            banner: 'bg-amber-500/10 border-amber-400/30 text-amber-100',
+            icon: '<svg class="w-4 h-4 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>'
+          },
+          error: {
+            banner: 'bg-rose-500/10 border-rose-400/30 text-rose-100',
+            icon: '<svg class="w-4 h-4 text-rose-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>'
+          },
+          info: {
+            banner: 'bg-sky-500/10 border-sky-400/30 text-sky-100',
+            icon: '<svg class="w-4 h-4 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>'
+          }
+        };
+
+        const cfg = styles[type] || styles.info;
+        els.feedbackBanner.className = `mb-6 rounded-2xl border px-4 py-3 text-xs sm:text-sm flex items-start sm:items-center justify-between gap-3 transition-all ${cfg.banner}`;
+        els.feedbackIcon.innerHTML = cfg.icon;
+        els.feedbackText.textContent = message;
+
+        if (els.btnCopyFeedbackUrl) {
+          if (copyableUrl) {
+            els.btnCopyFeedbackUrl.dataset.copyUrl = copyableUrl;
+            els.btnCopyFeedbackUrl.textContent = 'Copiar URL';
+            els.btnCopyFeedbackUrl.classList.remove('hidden');
+          } else {
+            els.btnCopyFeedbackUrl.dataset.copyUrl = '';
+            els.btnCopyFeedbackUrl.classList.add('hidden');
+          }
+        }
+
+        els.feedbackBanner.classList.remove('hidden');
+      }
+
+      function setHubMenuOpen(isOpen) {
+        state.hubMenuOpen = Boolean(isOpen);
+        els.btnToggleHubMenu.setAttribute('aria-expanded', String(state.hubMenuOpen));
+        els.hubChevronIcon.classList.toggle('is-open', state.hubMenuOpen);
+
+        if (state.hubMenuOpen) {
+          els.hubDropdownPanel.style.display = 'block';
+          requestAnimationFrame(() => {
+            els.hubDropdownPanel.classList.add('is-open');
+          });
+        } else {
+          els.hubDropdownPanel.classList.remove('is-open');
+          els.hubDropdownPanel.style.display = 'none';
+        }
+      }
+
+      // =====================================================================
+      // 6. RENDERIZAÇÃO DE ÍCONES, FILTROS E GRADE MINIMALISTA
+      // =====================================================================
+      function renderIconMarkup(iconType, iconValue, accentKey, sizeClass = 'w-8 h-8') {
+        const accent = getAccentConfig(accentKey);
+
+        if (iconType === 'emoji') {
+          const text = (iconValue || '🚀').trim().slice(0, 4);
+          const isShortLabel = /^[A-Za-z0-9_-]{2,4}$/.test(text);
+          const fontSizeClass = isShortLabel ? 'text-base sm:text-lg font-extrabold tracking-tight' : 'text-2xl sm:text-3xl';
+          return `<span class="${fontSizeClass} ${accent.textClass} leading-none select-none">${escapeHtml(text)}</span>`;
+        }
+
+        if (iconType === 'image' && iconValue) {
+          const safeUrl = escapeAttribute(iconValue.trim());
+          const fallbackSvg = `<span class="${sizeClass} ${accent.textClass} inline-flex items-center justify-center">${renderSvgMarkup('layers')}</span>`;
+          return `
+            <img
+              src="${safeUrl}"
+              alt=""
+              loading="lazy"
+              class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl object-contain"
+              onerror="this.outerHTML=${escapeAttribute(JSON.stringify(fallbackSvg))}"
+            />
+          `;
+        }
+
+        return `<span class="${sizeClass} ${accent.textClass} inline-flex items-center justify-center">${renderSvgMarkup(iconValue)}</span>`;
+      }
+
+      function renderSvgMarkup(iconKey) {
+        const paths = SVG_ICONS[iconKey] || SVG_ICONS.layers;
+        return `<svg class="w-full h-full" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function escapeAttribute(str) {
+        return String(str).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      }
+
+      function getFilteredShortcuts() {
+        const q = state.searchQuery.trim().toLowerCase();
+        const cat = state.selectedCategory;
+
+        return state.shortcuts.filter((item) => {
+          const matchesCategory = cat === 'Todas' || item.category === cat;
+          if (!matchesCategory) return false;
+
+          if (!q) return true;
+          const haystack = [
+            item.name,
+            item.description,
+            item.category,
+            item.targetUrl,
+            item.protocolUri,
+            item.launchCommand,
+            item.workingDir,
+            item.launchArgs
+          ]
+            .join(' ')
+            .toLowerCase();
+
+          return haystack.includes(q);
+        });
+      }
+
+      function renderStats(filteredCount) {
+        const total = state.shortcuts.length;
+        const commandCount = state.shortcuts.filter((s) => s.launchMode === 'launch_command').length;
+
+        els.statsBar.innerHTML = `
+          <span class="px-2.5 py-1 rounded-lg bg-slate-900/80 border border-slate-800 text-slate-300">
+            Exibindo <strong class="text-white">${filteredCount}</strong> de <strong class="text-white">${total}</strong>
+          </span>
+          <span class="px-2.5 py-1 rounded-lg bg-slate-900/80 border border-slate-800 text-slate-400">
+            Comandos: <strong class="text-amber-300">${commandCount}</strong>
+          </span>
+        `;
+      }
+
+      function renderCategoryFilters() {
+        const categoriesSet = new Set(['Todas']);
+        state.shortcuts.forEach((s) => {
+          if (s.category && s.category.trim()) {
+            categoriesSet.add(s.category.trim());
+          }
+        });
+
+        const categories = Array.from(categoriesSet);
+        if (!categories.includes(state.selectedCategory)) {
+          state.selectedCategory = 'Todas';
+        }
+
+        els.categoryFilters.innerHTML = categories
+          .map((cat) => {
+            const count = cat === 'Todas'
+              ? state.shortcuts.length
+              : state.shortcuts.filter((s) => s.category === cat).length;
+            const active = state.selectedCategory === cat;
+            const activeClasses = active
+              ? 'bg-sky-500/20 text-sky-200 border-sky-400/50 shadow-sm'
+              : 'bg-slate-900/70 text-slate-400 border-slate-800 hover:text-slate-200 hover:border-slate-700';
+
+            return `
+              <button
+                type="button"
+                data-category="${escapeAttribute(cat)}"
+                class="category-filter-btn shrink-0 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-medium border transition cursor-pointer ${activeClasses}"
+              >
+                <span>${escapeHtml(cat)}</span>
+                <span class="px-1.5 py-0.2 rounded-md text-[10px] ${active ? 'bg-sky-400/20 text-sky-100' : 'bg-slate-800 text-slate-400'}">${count}</span>
+              </button>
+            `;
+          })
+          .join('');
+
+        els.categoryFilters.querySelectorAll('.category-filter-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.selectedCategory = btn.getAttribute('data-category') || 'Todas';
+            renderAll();
+          });
+        });
+      }
+
+      function createShortcutCardElement(item, index) {
+        const accent = getAccentConfig(item.accent);
+        const card = document.createElement('div');
+        card.className = 'shortcut-card animate-card-in rounded-2xl p-4 sm:p-5 flex flex-col items-center justify-center text-center select-none group';
+        card.style.animationDelay = `${Math.min(index * 30, 240)}ms`;
+        card.style.setProperty('--card-glow', accent.glow);
+        card.style.setProperty('--card-border', accent.border);
+
+        card.addEventListener('pointermove', (e) => {
+          const rect = card.getBoundingClientRect();
+          const x = e.clientX - rect.left;
+          const y = e.clientY - rect.top;
+          card.style.setProperty('--mouse-x', `${x}px`);
+          card.style.setProperty('--mouse-y', `${y}px`);
+        });
+
+        const actionsDiv = document.createElement('div');
+        actionsDiv.className = 'card-actions absolute top-2.5 right-2.5 z-20 flex items-center gap-1';
+
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.title = `Editar ${item.name}`;
+        editBtn.setAttribute('aria-label', `Editar ${item.name}`);
+        editBtn.className = 'p-1.5 rounded-lg bg-slate-900/90 hover:bg-sky-500/20 text-slate-300 hover:text-sky-300 border border-slate-700/80 hover:border-sky-400/40 transition cursor-pointer';
+        editBtn.innerHTML = `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>`;
+        editBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openShortcutModal(item.id);
+        });
+
+        const deleteBtn = document.createElement('button');
+        deleteBtn.type = 'button';
+        deleteBtn.title = `Deletar ${item.name}`;
+        deleteBtn.setAttribute('aria-label', `Deletar ${item.name}`);
+        deleteBtn.className = 'p-1.5 rounded-lg bg-slate-900/90 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 border border-slate-700/80 hover:border-rose-400/40 transition cursor-pointer';
+        deleteBtn.innerHTML = `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>`;
+        deleteBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          deleteShortcut(item.id);
+        });
+
+        actionsDiv.appendChild(editBtn);
+        actionsDiv.appendChild(deleteBtn);
+
+        const launchBtn = document.createElement('button');
+        launchBtn.type = 'button';
+        launchBtn.className = 'relative z-10 w-full flex flex-col items-center justify-center gap-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 rounded-xl cursor-pointer';
+        launchBtn.title = item.description ? `${item.name} — ${item.description}` : item.name;
+
+        const iconBadge = document.createElement('div');
+        iconBadge.className = 'w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center transition-transform duration-200 group-hover:scale-105';
+        iconBadge.style.backgroundColor = accent.badgeBg;
+        iconBadge.style.border = `1px solid ${accent.badgeBorder}`;
+        iconBadge.innerHTML = renderIconMarkup(item.iconType, item.iconValue, item.accent);
+
+        const nameLabel = document.createElement('span');
+        nameLabel.className = 'text-xs sm:text-sm font-semibold text-slate-100 group-hover:text-white leading-snug line-clamp-2 max-w-full px-1';
+        nameLabel.textContent = item.name;
+
+        launchBtn.appendChild(iconBadge);
+        launchBtn.appendChild(nameLabel);
+        launchBtn.addEventListener('click', () => launchShortcut(item));
+
+        card.appendChild(actionsDiv);
+        card.appendChild(launchBtn);
+
+        return card;
+      }
+
+      function renderGrid() {
+        const filtered = getFilteredShortcuts();
+        renderStats(filtered.length);
+
+        els.grid.innerHTML = '';
+
+        if (filtered.length === 0) {
+          els.grid.classList.add('hidden');
+          els.emptyState.classList.remove('hidden');
+
+          const hasActiveFilter = Boolean(state.searchQuery.trim()) || state.selectedCategory !== 'Todas';
+          if (hasActiveFilter) {
+            els.emptyTitle.textContent = 'Nenhum atalho corresponde ao filtro';
+            els.emptyDescription.textContent = 'Tente buscar por outro termo ou limpe os filtros ativos.';
+            els.btnEmptyResetFilters.classList.remove('hidden');
+          } else {
+            els.emptyTitle.textContent = 'Nenhum atalho cadastrado';
+            els.emptyDescription.textContent = 'Adicione um novo projeto, servidor ou aplicação local para centralizar seu acesso.';
+            els.btnEmptyResetFilters.classList.add('hidden');
+          }
+          return;
+        }
+
+        els.emptyState.classList.add('hidden');
+        els.grid.classList.remove('hidden');
+
+        const fragment = document.createDocumentFragment();
+        filtered.forEach((item, idx) => {
+          fragment.appendChild(createShortcutCardElement(item, idx));
+        });
+        els.grid.appendChild(fragment);
+      }
+
+      function renderAll() {
+        renderCategoryFilters();
+        renderGrid();
+      }
+
+      // =====================================================================
+      // 7. MODAL DE CRIAÇÃO / EDIÇÃO E SELETORES VISUAIS
+      // =====================================================================
+      function updateLaunchFieldsVisibility() {
+        const mode = els.selectLaunchMode.value;
+        els.fieldUrlGroup.classList.toggle('hidden', mode === 'custom_protocol' || mode === 'launch_command');
+        els.fieldProtocolGroup.classList.toggle('hidden', mode !== 'custom_protocol');
+        els.fieldCommandGroup.classList.toggle('hidden', mode !== 'launch_command');
+      }
+
+      function updateIconPreview() {
+        const accent = getAccentConfig(state.formAccent);
+        const nameVal = (els.inputName.value || '').trim() || 'Novo Atalho';
+        els.iconPreviewLabel.textContent = nameVal;
+        els.iconPreviewBox.style.backgroundColor = accent.badgeBg;
+        els.iconPreviewBox.style.border = `1px solid ${accent.badgeBorder}`;
+        els.iconPreviewBox.innerHTML = renderIconMarkup(state.formIconType, state.formIconValue, state.formAccent, 'w-6 h-6');
+      }
+
+      function setIconTab(tabName) {
+        state.formIconType = tabName;
+
+        document.querySelectorAll('.icon-tab-btn').forEach((btn) => {
+          const active = btn.getAttribute('data-icon-tab') === tabName;
+          btn.className = `icon-tab-btn py-2 px-3 rounded-lg text-xs font-semibold transition cursor-pointer ${
+            active
+              ? 'bg-sky-500/20 text-sky-200 border border-sky-400/40'
+              : 'text-slate-400 hover:text-slate-200 border border-transparent'
+          }`;
+        });
+
+        els.iconPanelSvg.classList.toggle('hidden', tabName !== 'svg');
+        els.iconPanelEmoji.classList.toggle('hidden', tabName !== 'emoji');
+        els.iconPanelImage.classList.toggle('hidden', tabName !== 'image');
+
+        if (tabName === 'svg') {
+          if (!SVG_ICONS[state.formIconValue]) {
+            state.formIconValue = 'layers';
+          }
+          highlightSvgSelection();
+        } else if (tabName === 'emoji') {
+          const current = (els.inputEmojiCustom.value || '').trim() || state.formIconValue || '🚀';
+          state.formIconValue = current;
+          els.inputEmojiCustom.value = current;
+        } else if (tabName === 'image') {
+          state.formIconValue = (els.inputIconUrl.value || '').trim();
+        }
+
+        updateIconPreview();
+      }
+
+      function highlightSvgSelection() {
+        els.svgPresetGrid.querySelectorAll('[data-svg-key]').forEach((btn) => {
+          const isSelected = state.formIconType === 'svg' && btn.getAttribute('data-svg-key') === state.formIconValue;
+          btn.className = `p-2.5 rounded-xl border flex items-center justify-center transition cursor-pointer ${
+            isSelected
+              ? 'bg-sky-500/20 border-sky-400 text-sky-300 ring-2 ring-sky-400/25'
+              : 'bg-slate-950/80 border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
+          }`;
+        });
+      }
+
+      function highlightAccentSelection() {
+        els.accentColorPicker.querySelectorAll('[data-accent-key]').forEach((btn) => {
+          const key = btn.getAttribute('data-accent-key');
+          const selected = key === state.formAccent;
+          btn.className = `w-7 h-7 rounded-full transition cursor-pointer ${
+            selected ? 'ring-2 ring-white ring-offset-2 ring-offset-slate-900 scale-110' : 'opacity-75 hover:opacity-100'
+          }`;
+        });
+      }
+
+      function initIconAndColorPickers() {
+        els.svgPresetGrid.innerHTML = Object.keys(SVG_ICONS)
+          .map((key) => `
+            <button type="button" data-svg-key="${escapeAttribute(key)}" title="${escapeAttribute(key)}" class="p-2.5 rounded-xl border border-slate-800 bg-slate-950/80 text-slate-400 hover:text-white transition cursor-pointer">
+              <span class="w-5 h-5 inline-flex items-center justify-center">${renderSvgMarkup(key)}</span>
+            </button>
+          `)
+          .join('');
+
+        els.svgPresetGrid.querySelectorAll('[data-svg-key]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.formIconType = 'svg';
+            state.formIconValue = btn.getAttribute('data-svg-key') || 'layers';
+            setIconTab('svg');
+          });
+        });
+
+        els.emojiPresetGrid.innerHTML = EMOJI_PRESETS
+          .map((em) => `
+            <button type="button" data-emoji-val="${escapeAttribute(em)}" class="px-2.5 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs sm:text-sm text-slate-200 transition cursor-pointer">
+              ${escapeHtml(em)}
+            </button>
+          `)
+          .join('');
+
+        els.emojiPresetGrid.querySelectorAll('[data-emoji-val]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const val = btn.getAttribute('data-emoji-val') || '🚀';
+            state.formIconType = 'emoji';
+            state.formIconValue = val;
+            els.inputEmojiCustom.value = val;
+            updateIconPreview();
+          });
+        });
+
+        els.inputEmojiCustom.addEventListener('input', (e) => {
+          state.formIconType = 'emoji';
+          state.formIconValue = e.target.value;
+          updateIconPreview();
+        });
+
+        els.inputIconUrl.addEventListener('input', (e) => {
+          state.formIconType = 'image';
+          state.formIconValue = e.target.value.trim();
+          updateIconPreview();
+        });
+
+        els.accentColorPicker.innerHTML = Object.entries(ACCENT_PALETTE)
+          .map(([key, cfg]) => `
+            <button
+              type="button"
+              data-accent-key="${escapeAttribute(key)}"
+              title="${escapeAttribute(cfg.label)}"
+              style="background-color: ${cfg.swatch};"
+              class="w-7 h-7 rounded-full transition cursor-pointer"
+            ></button>
+          `)
+          .join('');
+
+        els.accentColorPicker.querySelectorAll('[data-accent-key]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.formAccent = btn.getAttribute('data-accent-key') || 'sky';
+            highlightAccentSelection();
+            updateIconPreview();
+          });
+        });
+
+        document.querySelectorAll('.icon-tab-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            setIconTab(btn.getAttribute('data-icon-tab') || 'svg');
+          });
+        });
+
+        els.inputName.addEventListener('input', updateIconPreview);
+        els.selectLaunchMode.addEventListener('change', updateLaunchFieldsVisibility);
+      }
+
+      function openShortcutModal(shortcutId = null) {
+        const existing = shortcutId ? state.shortcuts.find((s) => s.id === shortcutId) : null;
+        state.editingId = existing ? existing.id : null;
+
+        els.modalTitle.textContent = existing ? 'Editar Atalho' : 'Novo Atalho';
+        els.modalSubtitle.textContent = existing
+          ? 'Atualize nome, ícone ou parâmetros de inicialização deste atalho.'
+          : 'Configure nome, ícone visual e forma de inicialização do projeto ou servidor.';
+
+        els.shortcutId.value = existing ? existing.id : '';
+        els.inputName.value = existing ? existing.name : '';
+        els.inputCategory.value = existing ? existing.category : 'Localhost';
+        els.inputDescription.value = existing ? existing.description : '';
+
+        state.formIconType = existing ? existing.iconType : 'svg';
+        state.formIconValue = existing ? existing.iconValue : 'layers';
+        state.formAccent = existing ? existing.accent : 'sky';
+
+        els.inputEmojiCustom.value = state.formIconType === 'emoji' ? state.formIconValue : '🚀';
+        els.inputIconUrl.value = state.formIconType === 'image' ? state.formIconValue : '';
+
+        els.selectLaunchMode.value = existing ? existing.launchMode : 'new_tab';
+        els.inputTargetUrl.value = existing ? existing.targetUrl : '';
+        els.inputProtocolUri.value = existing ? existing.protocolUri : '';
+        els.inputLaunchCommand.value = existing ? existing.launchCommand : '';
+        els.inputWorkingDir.value = existing ? existing.workingDir : '';
+        els.inputHelperEndpoint.value = existing ? existing.helperEndpoint : '';
+        els.inputLaunchArgs.value = existing ? existing.launchArgs : '';
+
+        setIconTab(state.formIconType);
+        highlightAccentSelection();
+        updateLaunchFieldsVisibility();
+        updateIconPreview();
+
+        els.shortcutModal.classList.remove('hidden');
+        els.shortcutModal.classList.add('flex');
+        setTimeout(() => els.inputName.focus(), 40);
+      }
+
+      function closeShortcutModal() {
+        els.shortcutModal.classList.add('hidden');
+        els.shortcutModal.classList.remove('flex');
+        state.editingId = null;
+      }
+
+      function handleSaveShortcut(e) {
+        e.preventDefault();
+        const name = els.inputName.value.trim();
+        if (!name) {
+          showFeedback('Informe um nome para o atalho.', 'warning');
+          els.inputName.focus();
+          return;
+        }
+
+        let iconValue = state.formIconValue;
+        if (state.formIconType === 'emoji') {
+          iconValue = (els.inputEmojiCustom.value || '').trim() || '🚀';
+        } else if (state.formIconType === 'image') {
+          iconValue = (els.inputIconUrl.value || '').trim();
+        }
+
+        const payload = normalizeShortcutItem({
+          id: state.editingId || generateId(),
+          name,
+          category: els.inputCategory.value.trim() || 'Geral',
+          description: els.inputDescription.value.trim(),
+          iconType: state.formIconType,
+          iconValue,
+          accent: state.formAccent,
+          launchMode: els.selectLaunchMode.value,
+          targetUrl: els.inputTargetUrl.value.trim(),
+          protocolUri: els.inputProtocolUri.value.trim(),
+          launchCommand: els.inputLaunchCommand.value.trim(),
+          workingDir: els.inputWorkingDir.value.trim(),
+          helperEndpoint: els.inputHelperEndpoint.value.trim(),
+          launchArgs: els.inputLaunchArgs.value.trim(),
+          createdAt: state.editingId
+            ? (state.shortcuts.find((s) => s.id === state.editingId)?.createdAt || Date.now())
+            : Date.now()
+        });
+
+        if (state.editingId) {
+          state.shortcuts = state.shortcuts.map((s) => (s.id === state.editingId ? payload : s));
+          showFeedback(`Atalho "${payload.name}" atualizado.`, 'success');
+        } else {
+          state.shortcuts = [payload, ...state.shortcuts];
+          showFeedback(`Atalho "${payload.name}" criado com sucesso.`, 'success');
+        }
+
+        persistShortcuts(state.shortcuts, { immediate: true });
+        closeShortcutModal();
+        renderAll();
+      }
+
+      function deleteShortcut(shortcutId) {
+        const target = state.shortcuts.find((s) => s.id === shortcutId);
+        if (!target) return;
+
+        openConfirmModal(
+          'Excluir atalho',
+          `Tem certeza de que deseja remover o atalho "${target.name}"?`,
+          () => {
+            state.shortcuts = state.shortcuts.filter((s) => s.id !== shortcutId);
+            persistShortcuts(state.shortcuts, { immediate: true });
+            renderAll();
+            showFeedback(`Atalho "${target.name}" removido.`, 'info');
+          }
+        );
+      }
+
+      // =====================================================================
+      // 8. EXECUÇÃO DE ATALHOS E MODAIS AUXILIARES
+      // =====================================================================
+      function copyToClipboard(text) {
+        if (!text) return Promise.resolve(false);
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          return navigator.clipboard.writeText(text).then(() => true).catch(() => fallbackCopy(text));
+        }
+        return Promise.resolve(fallbackCopy(text));
+      }
+
+      function fallbackCopy(text) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          const ok = document.execCommand('copy');
+          document.body.removeChild(ta);
+          return ok;
+        } catch (err) {
+          return false;
+        }
+      }
+
+      async function waitForAppUrl(url, maxWaitMs = 8000) {
+        const startedAt = Date.now();
+        while (Date.now() - startedAt < maxWaitMs) {
+          try {
+            await fetch(url, { mode: 'no-cors', cache: 'no-store' });
+            return true;
+          } catch (err) {
+            await new Promise((resolve) => setTimeout(resolve, 350));
+          }
+        }
+        return false;
+      }
+
+      async function launchShortcut(item) {
+        const mode = item.launchMode;
+        const localPath = extractLocalFilePath(item.targetUrl);
+
+        if (mode === 'new_tab') {
+          const url = normalizeUrl(item.targetUrl, item.launchArgs);
+          if (!url) {
+            showFeedback(`Configure uma URL ou caminho válido para "${item.name}".`, 'warning');
+            openShortcutModal(item.id);
+            return;
+          }
+
+          window.open(url, '_blank', 'noopener,noreferrer');
+          if (localPath && isHttpContext()) {
+            showFeedback(`Abrindo arquivo local "${localPath}" via ${url} em nova aba.`, 'info');
+          } else {
+            showFeedback(`Abrindo "${item.name}" em nova aba (${url}).`, 'info');
+          }
+          return;
+        }
+
+        if (mode === 'embedded_modal') {
+          const url = normalizeUrl(item.targetUrl, item.launchArgs);
+          if (!url) {
+            showFeedback(`Configure uma URL ou caminho válido para abrir "${item.name}" em janela embutida.`, 'warning');
+            openShortcutModal(item.id);
+            return;
+          }
+
+          openEmbedModal(item.name, url);
+          return;
+        }
+
+        if (mode === 'custom_protocol') {
+          const rawUri = (item.protocolUri || '').trim();
+          const extra = (item.launchArgs || '').trim();
+          const uri = extra ? `${rawUri}${rawUri.includes('?') ? '&' : '?'}${extra}` : rawUri;
+          if (!uri || !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(uri)) {
+            showFeedback(`Informe um protocolo válido (ex.: vscode://) para "${item.name}".`, 'warning');
+            openShortcutModal(item.id);
+            return;
+          }
+          window.location.href = uri;
+          showFeedback(`Acionando protocolo "${uri}" para "${item.name}".`, 'info');
+          return;
+        }
+
+        if (mode === 'launch_command') {
+          const baseCmd = (item.launchCommand || '').trim();
+          const args = (item.launchArgs || '').trim();
+          const fullCmd = [baseCmd, args].filter(Boolean).join(' ');
+          const appUrlRaw = (item.helperEndpoint || '').trim();
+          const appUrl = appUrlRaw ? normalizeUrl(appUrlRaw, '') : '';
+
+          if (!fullCmd && !appUrl) {
+            showFeedback(`Informe um comando ou URL para "${item.name}".`, 'warning');
+            openShortcutModal(item.id);
+            return;
+          }
+
+          let copied = false;
+          if (fullCmd) {
+            copied = await copyToClipboard(fullCmd);
+          }
+
+          if (fullCmd && isHttpContext()) {
+            try {
+              const resp = await fetch('/api/run-command', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  name: item.name,
+                  command: fullCmd,
+                  workingDir: item.workingDir || ''
+                })
+              });
+              const resData = await resp.json().catch(() => ({}));
+              if (resp.ok && resData.ok) {
+                if (appUrl) {
+                  showFeedback(`Iniciando "${item.name}" em segundo plano e aguardando ${appUrl}...`, 'info');
+                  await waitForAppUrl(appUrl, 8000);
+                  hideFeedback();
+                  openEmbedModal(item.name, appUrl);
+                } else {
+                  showFeedback(
+                    `Comando iniciado em segundo plano (terminal oculto): "${fullCmd}".`,
+                    'success'
+                  );
+                }
+                return;
+              }
+            } catch (err) {
+              // Fallback caso /api/run-command não esteja disponível
+            }
+          }
+
+          if (appUrl) {
+            openEmbedModal(item.name, appUrl);
+            return;
+          }
+
+          if (fullCmd) {
+            showFeedback(
+              copied
+                ? `Comando copiado para o terminal: ${fullCmd}`
+                : `Comando configurado para "${item.name}": ${fullCmd}`,
+              copied ? 'success' : 'info'
+            );
+          }
+        }
+      }
+
+      function openConfirmModal(title, message, onConfirm) {
+        els.confirmTitle.textContent = title;
+        els.confirmMessage.textContent = message;
+        state.confirmCallback = onConfirm;
+        els.confirmModal.classList.remove('hidden');
+        els.confirmModal.classList.add('flex');
+      }
+
+      function closeConfirmModal() {
+        els.confirmModal.classList.add('hidden');
+        els.confirmModal.classList.remove('flex');
+        state.confirmCallback = null;
+      }
+
+      function openEmbedModal(title, url) {
+        els.embedModalTitle.textContent = title;
+        els.embedModalUrl.textContent = url;
+        els.embedOpenExternalLink.href = url;
+        els.embedIframe.src = url;
+        els.embedModal.classList.remove('hidden');
+        els.embedModal.classList.add('flex');
+      }
+
+      function closeEmbedModal() {
+        els.embedModal.classList.add('hidden');
+        els.embedModal.classList.remove('flex');
+        els.embedIframe.src = 'about:blank';
+      }
+
+      // =====================================================================
+      // 9. IMPORTAÇÃO, EXPORTAÇÃO E RESTAURAÇÃO
+      // =====================================================================
+      function exportShortcutsJson() {
+        try {
+          const payload = {
+            app: 'Nexus Hub',
+            version: 1,
+            exportedAt: new Date().toISOString(),
+            shortcuts: state.shortcuts
+          };
+          const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `nexus-hub-backup-${new Date().toISOString().slice(0, 10)}.json`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showFeedback('Configuração exportada em arquivo JSON.', 'success');
+        } catch (err) {
+          showFeedback('Erro ao exportar arquivo JSON.', 'error');
+        }
+      }
+
+      function importShortcutsJson(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function (e) {
+          try {
+            const parsed = JSON.parse(String(e.target.result || ''));
+            const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.shortcuts) ? parsed.shortcuts : null);
+            if (!list) {
+              showFeedback('Arquivo JSON inválido: formato de atalhos não encontrado.', 'error');
+              return;
+            }
+            const normalized = normalizeShortcutList(list);
+            state.shortcuts = normalized;
+            state.selectedCategory = 'Todas';
+            persistShortcuts(state.shortcuts, { immediate: true });
+            renderAll();
+            showFeedback(`Importados ${state.shortcuts.length} atalhos com sucesso.`, 'success');
+          } catch (err) {
+            showFeedback('Falha ao ler o JSON. Verifique se o arquivo é válido.', 'error');
+          } finally {
+            els.inputImportJson.value = '';
+          }
+        };
+        reader.onerror = function () {
+          showFeedback('Erro ao ler o arquivo selecionado.', 'error');
+          els.inputImportJson.value = '';
+        };
+        reader.readAsText(file);
+      }
+
+      // =====================================================================
+      // 10. EVENTOS E INICIALIZAÇÃO
+      // =====================================================================
+      function bindEvents() {
+        els.btnToggleHubMenu.addEventListener('click', (e) => {
+          e.stopPropagation();
+          setHubMenuOpen(!state.hubMenuOpen);
+        });
+
+        document.addEventListener('click', (e) => {
+          const hasModalOpen =
+            !els.shortcutModal.classList.contains('hidden') ||
+            !els.embedModal.classList.contains('hidden') ||
+            !els.confirmModal.classList.contains('hidden');
+
+          if (state.hubMenuOpen && !hasModalOpen && !els.topHubWrapper.contains(e.target)) {
+            setHubMenuOpen(false);
+          }
+        });
+
+        els.btnOpenCreate.addEventListener('click', () => openShortcutModal(null));
+        els.btnEmptyCreate.addEventListener('click', () => openShortcutModal(null));
+        els.btnExportJson.addEventListener('click', exportShortcutsJson);
+        els.btnSyncNow.addEventListener('click', () => initializeStorageSync(true));
+
+        els.inputImportJson.addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          importShortcutsJson(file);
+        });
+
+        els.btnResetDefaults.addEventListener('click', () => {
+          openConfirmModal(
+            'Restaurar atalhos de exemplo',
+            'Isso substituirá a lista atual pelos atalhos iniciais de exemplo do Nexus Hub. Deseja continuar?',
+            () => {
+              const defaults = createDefaultShortcuts();
+              state.shortcuts = defaults;
+              state.selectedCategory = 'Todas';
+              persistShortcuts(defaults, { immediate: true });
+              renderAll();
+              showFeedback('Atalhos de exemplo restaurados.', 'success');
+            }
+          );
+        });
+
+        els.searchInput.addEventListener('input', (e) => {
+          state.searchQuery = e.target.value;
+          els.btnClearSearch.classList.toggle('hidden', !state.searchQuery.trim());
+          renderGrid();
+        });
+
+        els.btnClearSearch.addEventListener('click', () => {
+          state.searchQuery = '';
+          els.searchInput.value = '';
+          els.btnClearSearch.classList.add('hidden');
+          renderGrid();
+          els.searchInput.focus();
+        });
+
+        els.btnEmptyResetFilters.addEventListener('click', () => {
+          state.searchQuery = '';
+          state.selectedCategory = 'Todas';
+          els.searchInput.value = '';
+          els.btnClearSearch.classList.add('hidden');
+          renderAll();
+        });
+
+        if (els.btnCopyFeedbackUrl) {
+          els.btnCopyFeedbackUrl.addEventListener('click', async () => {
+            const urlToCopy = els.btnCopyFeedbackUrl.dataset.copyUrl || '';
+            if (!urlToCopy) return;
+            const ok = await copyToClipboard(urlToCopy);
+            els.btnCopyFeedbackUrl.textContent = ok ? 'Copiado!' : 'Falhou';
+            setTimeout(() => {
+              if (els.btnCopyFeedbackUrl) els.btnCopyFeedbackUrl.textContent = 'Copiar URL';
+            }, 1500);
+          });
+        }
+
+        els.btnDismissFeedback.addEventListener('click', hideFeedback);
+
+        els.btnCloseModal.addEventListener('click', closeShortcutModal);
+        els.btnCancelModal.addEventListener('click', closeShortcutModal);
+        els.shortcutForm.addEventListener('submit', handleSaveShortcut);
+
+        els.shortcutModal.addEventListener('click', (e) => {
+          if (e.target === els.shortcutModal) closeShortcutModal();
+        });
+
+        els.btnCloseEmbedModal.addEventListener('click', closeEmbedModal);
+        els.embedModal.addEventListener('click', (e) => {
+          if (e.target === els.embedModal) closeEmbedModal();
+        });
+
+        els.btnCancelConfirm.addEventListener('click', closeConfirmModal);
+        els.btnAcceptConfirm.addEventListener('click', () => {
+          const fn = state.confirmCallback;
+          closeConfirmModal();
+          if (typeof fn === 'function') fn();
+        });
+        els.confirmModal.addEventListener('click', (e) => {
+          if (e.target === els.confirmModal) closeConfirmModal();
+        });
+
+        document.addEventListener('keydown', (e) => {
+          const tag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
+          const typing = tag === 'input' || tag === 'textarea' || tag === 'select';
+
+          if (e.key === 'Escape') {
+            if (!els.confirmModal.classList.contains('hidden')) {
+              closeConfirmModal();
+            } else if (!els.shortcutModal.classList.contains('hidden')) {
+              closeShortcutModal();
+            } else if (!els.embedModal.classList.contains('hidden')) {
+              closeEmbedModal();
+            } else if (state.hubMenuOpen) {
+              setHubMenuOpen(false);
+            }
+          } else if (e.key === '/' && !typing && els.shortcutModal.classList.contains('hidden')) {
+            e.preventDefault();
+            if (!state.hubMenuOpen) {
+              setHubMenuOpen(true);
+            }
+            setTimeout(() => els.searchInput.focus(), 50);
+          }
+        });
+      }
+
+      document.addEventListener('DOMContentLoaded', () => {
+        initIconAndColorPickers();
+        bindEvents();
+        setHubMenuOpen(false);
+        state.shortcuts = loadShortcuts();
+        renderAll();
+        initializeStorageSync(false);
+      });
+    })();
+  </script>
+</body>
+</html>
